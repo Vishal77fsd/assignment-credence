@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Transaction Import & Approval Tool</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        color: #1f2937;
+        background: #fff;
+        max-width: 960px;
+        margin: 24px auto;
+        padding: 0 16px;
+        line-height: 1.45;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid #ddd;
+        padding-bottom: 12px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      h1 {
+        font-size: 1.25rem;
+        margin: 0;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 0 0 10px 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .endpoint {
+        font-family: monospace;
+        font-size: 0.75rem;
+        background: #f3f4f6;
+        border: 1px solid #ddd;
+        padding: 2px 6px;
+        border-radius: 4px;
+        color: #374151;
+      }
+      .card {
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        padding: 16px;
+        margin-bottom: 20px;
+      }
+      .row-flex {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      button {
+        background: #111827;
+        color: #fff;
+        border: 1px solid #111827;
+        padding: 6px 12px;
+        border-radius: 4px;
+        font-size: 0.85rem;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #374151;
+      }
+      button.secondary {
+        background: #fff;
+        color: #111827;
+        border-color: #ccc;
+      }
+      button.secondary:hover {
+        background: #f9fafb;
+      }
+      button.approve {
+        background: #059669;
+        border-color: #059669;
+      }
+      button.approve:hover {
+        background: #047857;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.85rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid #e5e7eb;
+      }
+      th {
+        background: #f9fafb;
+        font-weight: 600;
+        color: #4b5563;
+      }
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+      }
+      .PENDING {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .AUTHORIZED {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      .msg {
+        padding: 10px 12px;
+        border-radius: 4px;
+        font-size: 0.85rem;
+        margin-top: 12px;
+        border: 1px solid #ddd;
+        background: #f9fafb;
+      }
+      .msg.err {
+        background: #fef2f2;
+        border-color: #fecaca;
+        color: #991b1b;
+      }
+      .err-list {
+        margin: 6px 0 0 18px;
+        padding: 0;
+        font-family: monospace;
+        font-size: 0.8rem;
+        color: #b91c1c;
+      }
+      .mono {
+        font-family: monospace;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Transaction Import & Approval Tool</h1>
+        <small id="mode-indicator" style="color: #6b7280"></small>
+      </div>
+      <button type="button" class="secondary" onclick="downloadSampleCSV()">
+        Download Sample CSV
+      </button>
+    </header>
+
+    <!-- 1. POST /upload -->
+    <section class="card">
+      <h2>1. Upload CSV Batch <span class="endpoint">POST /upload</span></h2>
+      <form id="upload-form" class="row-flex" onsubmit="handleUpload(event)">
+        <input type="file" id="csv-file" name="file" accept=".csv" required />
+        <button type="submit">Upload CSV</button>
+      </form>
+      <div id="upload-result" class="msg hidden"></div>
+    </section>
+
+    <!-- 2. GET /batches & 4. POST /batches/{id}/approve -->
+    <section class="card">
+      <h2>
+        2. Uploaded Batches <span class="endpoint">GET /batches</span>
+        <span class="endpoint">POST /batches/{id}/approve</span>
+      </h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Batch ID</th>
+            <th>Filename</th>
+            <th>Rows (Total / Valid / Invalid)</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="batches-body"></tbody>
+      </table>
+    </section>
+
+    <!-- 3. GET /batches/{id} -->
+    <section id="batch-detail-card" class="card hidden">
+      <div
+        class="row-flex"
+        style="justify-content: space-between; margin-bottom: 10px"
+      >
+        <h2 style="margin: 0">
+          3. Batch Transactions: <span id="detail-batch-id" class="mono"></span>
+          <span class="endpoint">GET /batches/{id}</span>
+        </h2>
+        <button type="button" class="secondary" onclick="closeDetails()">
+          Close
+        </button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Transaction ID</th>
+            <th>Customer Name</th>
+            <th>Account Number</th>
+            <th>Amount</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="detail-txns-body"></tbody>
+      </table>
+    </section>
+
+    <!-- 5. GET /audit-logs -->
+    <section class="card">
+      <h2>4. Audit Logs <span class="endpoint">GET /audit-logs</span></h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Action</th>
+            <th>Batch ID</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="audit-body"></tbody>
+      </table>
+    </section>
+
+    <script>
+      // =========================================================================
+      // BACKEND CONNECTION
+      // =========================================================================
+      const API_BASE_URL = "http://localhost:3000";
+
+      document.getElementById("mode-indicator").textContent =
+        `Mode: Live Backend (${API_BASE_URL})`;
+
+      //   API LAYER
+      const api = {
+        async uploadCSV(file) {
+          const formData = new FormData();
+          formData.append("file", file);
+
+          const res = await fetch(`${API_BASE_URL}/upload`, {
+            method: "POST",
+            body: formData,
+          });
+
+          return res.json();
+        },
+        async getBatches() {
+          try {
+            const res = await fetch(`${API_BASE_URL}/batches`);
+
+            if (!res.ok) {
+              throw new Error("Something went wrong", res.statusText);
+            }
+
+            return res.json();
+          } catch (err) {
+            console.error(err);
+          }
+        },
+        async getAuditLogs() {
+          try {
+            const res = await fetch(`${API_BASE_URL}/audit-logs`);
+            if (!res.ok) {
+              throw new Error("Something went wrong", res.statusText);
+            }
+            return res.json();
+          } catch (err) {
+            console.error(err);
+          }
+        },
+        async getBatchById(id) {
+          try {
+            const res = await fetch(`${API_BASE_URL}/batches/${id}`);
+            if (!res.ok) {
+              throw new Error("Something went wrong", res.statusText);
+            }
+            return res.json();
+          } catch (err) {
+            console.error(err);
+          }
+        },
+        async approveBatch(id) {
+          try {
+            const res = await fetch(`${API_BASE_URL}/batches/${id}/approve`, {
+              method: "POST",
+            });
+            if (!res.ok) {
+              throw new Error("Something went wrong", res.statusText);
+            }
+            return res.json();
+          } catch (err) {
+            console.error(err);
+          }
+        },
+      };
+
+      // HANDLE SUBMIT FORM
+      async function handleUpload(e) {
+        e.preventDefault();
+
+        const fileInput = document.getElementById("csv-file");
+        const box = document.getElementById("upload-result");
+
+        if (!fileInput.files[0]) {
+          console.log("File not present.");
+          return;
+        }
+
+        if (fileInput.files[0].type === "text/csv") {
+          box.classList.add("hidden", "err");
+          box.textContent = "";
+        }
+
+        if (fileInput.files[0].type !== "text/csv") {
+          console.log("Please provide valid file type.");
+          box.classList.remove("hidden", "err");
+          box.textContent = "Please provide valid file type.";
+          return;
+        }
+
+        const res = await api.uploadCSV(fileInput.files[0]);
+
+        if (res.error) {
+          box.classList.add("err");
+          box.textContent = res.error;
+        }
+        fileInput.value = "";
+        console.log(fileInput.files);
+        console.log("Form Submitted");
+        refreshAll();
+      }
+
+      async function viewBatch(id) {
+        const data = await api.getBatchById(id);
+        console.log(data);
+        const txns = data?.batch?.transactions || data; // Supports { batch, transactions } or array response
+        document.getElementById("detail-batch-id").textContent = id;
+        document.getElementById("detail-txns-body").innerHTML = txns
+          .map(
+            (t) => `
+        <tr>
+          <td class="mono">${t.transaction_id}</td>
+          <td>${t.customer_name}</td>
+          <td class="mono">${t.account_number}</td>
+          <td class="mono">$${Number(t.amount).toFixed(2)}</td>
+          <td><span class="badge ${t.status}">${t.status}</span></td>
+        </tr>
+      `,
+          )
+          .join("");
+        document.getElementById("batch-detail-card").classList.remove("hidden");
+      }
+
+      function closeDetails() {
+        document.getElementById("batch-detail-card").classList.add("hidden");
+      }
+
+      async function approveBatch(id) {
+        await api.approveBatch(id);
+        if (
+          !document
+            .getElementById("batch-detail-card")
+            .classList.contains("hidden") &&
+          document.getElementById("detail-batch-id").textContent === id
+        ) {
+          await viewBatch(id);
+        }
+        refreshAll();
+      }
+
+      async function refreshAll() {
+        const res = await api.getBatches();
+        document.getElementById("batches-body").innerHTML = res?.batches
+          .map(
+            (b) => `
+        <tr>
+          <td class="mono">${b.id}</td>
+          <td>${b.file_name}</td>
+          <td>${b.total_rows} / <span style="color:#059669">${b.valid_rows}</span> / <span style="color:#dc2626">${b.invalid_rows}</span></td>
+          <td><span class="badge ${b.status}">${b.status}</span></td>
+          <td class="row-flex">
+            <button type="button" class="secondary" onclick="viewBatch('${b.id}')">View</button>
+            ${b.status === "PENDING" ? `<button type="button" class="approve" onclick="approveBatch('${b.id}')">Approve</button>` : ""}
+          </td>
+        </tr>
+      `,
+          )
+          .join("");
+
+        const auditLogs = await api.getAuditLogs();
+        document.getElementById("audit-body").innerHTML = auditLogs?.logs
+          .map(
+            (l) => `
+        <tr>
+          <td class="mono">${l.created_at}</td>
+          <td class="mono">${l.action}</td>
+          <td class="mono">${l.batch_id}</td>
+          <td>${l.details}</td>
+        </tr>
+      `,
+          )
+          .join("");
+      }
+
+      refreshAll();
+    </script>
+  </body>
+</html>

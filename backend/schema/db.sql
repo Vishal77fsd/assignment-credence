@@ -1,0 +1,30 @@
+CREATE TABLE batch (
+  id SERIAL PRIMARY KEY,
+  file_name VARCHAR(255) NOT NULL,
+  file_path TEXT NOT NULL,
+  status VARCHAR(50) DEFAULT 'PENDING',
+  total_rows INT DEFAULT 0,
+  valid_rows INT DEFAULT 0,
+  invalid_rows INT DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE transaction (
+  id SERIAL PRIMARY KEY,
+  batch_id INT REFERENCES batch(id) ON DELETE CASCADE,
+  transaction_id VARCHAR(100) UNIQUE NOT NULL,
+  customer_name VARCHAR(255) NOT NULL,
+  account_number VARCHAR(100) NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  status VARCHAR(50) DEFAULT 'PENDING',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+CREATE TABLE audit_log (
+  id SERIAL PRIMARY KEY,
+  batch_id INT REFERENCES batch(id) ON DELETE SET NULL,
+  action VARCHAR(100) NOT NULL,
+  details TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
